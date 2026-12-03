@@ -280,3 +280,20 @@ def reset_database():
         session.execute(sa.delete(FeedbackRecord))
         session.execute(sa.delete(QueryRecord))
         session.execute(sa.delete(ProfileRecord))
+
+
+def get_pending_queries():
+    with SessionFactory() as session:
+        statement = sa.select(QueryRecord).where(QueryRecord.status.in_(["pending", "executing"]))
+        statement = statement.order_by(QueryRecord.uid)
+        return [query_to_dict(query) for query in session.scalars(statement)]
+
+
+def finish_query(uid, response, status, exception):
+    with SessionFactory.begin() as session:
+        query = require_record(session, QueryRecord, uid, QUERY_NOT_FOUND)
+        feedback = FeedbackRecord(timestamp=int(time.time()), response=response, status=status, exception=exception, query=uid)
+        session.add(feedback)
+        query.status = status
+        session.flush()
+        return feedback_to_dict(feedback)

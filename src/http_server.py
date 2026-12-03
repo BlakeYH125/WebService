@@ -1,27 +1,24 @@
 import argparse
-import subprocess
+import logging
+import math
+import multiprocessing
 import sys
-from pathlib import Path
-from threading import Thread
 from xml.etree import ElementTree
 
 from flask import Flask, Response, request
 
 from src import data_access_layer as data
+from src import image_processor
 
 HOST = "127.0.0.1"
 PORT = 8888
 XML_TYPE = "application/xml"
 DEFAULT_DESCRIPTION = "JPEG-Image"
-NEW_STATUS = "NEW"
-DONE_STATUS = "DONE"
-ERROR_STATUS = "ERROR"
-SUCCESS_CODE = 0
+NEW_STATUS = "pending"
 
 app = Flask(__name__)
 app.config["API_USERNAME"] = ""
 app.config["API_PASSWORD"] = ""
-app.config["TEST_MODE"] = False
 
 
 def add_record(parent, tag, record):
@@ -99,48 +96,6 @@ def handle_request_error(error):
     return xml_error(message)
 
 
-def finish_test_task(query_uid):
-    data.update_query(query_uid, status=DONE_STATUS)
-    data.create_feedback(query_uid, "", DONE_STATUS, "", query_uid)
-
-
-def execute_task(query_uid):
-    query = data.get_query(query_uid)
-    try:
-        source_path = Path(query["arg"])
-        if not source_path.is_absolute():
-            raise ValueError("Путь к JPEG должен быть абсолютным")
-        if not source_path.is_file():
-            raise ValueError("Файл JPEG не найден")
-        source = source_path.read_bytes()
-        script = Path(__file__).with_name("jpeg_to_png.py")
-        command = [sys.executable, str(script)]
-        options = {
-            "input": source,
-            "capture_output": True,
-        }
-        result = subprocess.run(command, check=False, **options)
-        if result.returncode != SUCCESS_CODE:
-            message = result.stderr.decode("utf-8").strip()
-            raise ValueError(message or "Не удалось преобразовать JPEG")
-        result_path = source_path.with_suffix(".png")
-        result_path.write_bytes(result.stdout)
-        response = str(result_path)
-        data.update_query(query_uid, status=DONE_STATUS)
-        data.create_feedback(query_uid, response, DONE_STATUS, "", query_uid)
-    except (ValueError, OSError) as error:
-        data.update_query(query_uid, status=ERROR_STATUS)
-        message = str(error)
-        data.create_feedback(query_uid, "", ERROR_STATUS, message, query_uid)
-
-
-def start_task(query_uid):
-    if app.config["TEST_MODE"]:
-        finish_test_task(query_uid)
-        return
-    execute_task(query_uid)
-
-
 def queries_for_profile(profile):
     result = []
     for query in data.get_queries():
@@ -193,9 +148,8 @@ def put_insert_query(uid):
     profile = int(required_argument("profile"))
     description = request.args.get("description", DEFAULT_DESCRIPTION)
     query = data.create_query(uid, arg, profile, description, NEW_STATUS)
-    response = xml_record("query", query.copy())
-    start_task(uid)
-    return response
+    app.logger.info("Задача %s сохранена: pending", uid)
+    return xml_record("query", query)
 
 
 @app.get("/rest/api/v3/dump-query/<profile>")
@@ -245,16 +199,31 @@ def get_dump_report():
     return xml_records("report", "entry", report)
 
 
+def positive_interval(value):
+    interval = float(value)
+    if not math.isfinite(interval) or interval <= 0:
+        raise argparse.ArgumentTypeError("N должно быть положительным числом")
+    return interval
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("username")
     parser.add_argument("password")
-    parser.add_argument("--test-mode", action="store_true")
+    parser.add_argument("n", type=positive_interval)
     arguments = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, stream=sys.stdout)
     app.config["API_USERNAME"] = arguments.username
     app.config["API_PASSWORD"] = arguments.password
-    app.config["TEST_MODE"] = arguments.test_mode
-    app.run(host=HOST, port=PORT)
+    context = multiprocessing.get_context("spawn")
+    stop = context.Event()
+    worker = context.Process(target=image_processor.process_queries, args=(arguments.n, stop))
+    worker.start()
+    try:
+        app.run(host=HOST, port=PORT, use_reloader=False)
+    finally:
+        stop.set()
+        worker.join()
 
 
 if __name__ == "__main__":

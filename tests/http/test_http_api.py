@@ -9,6 +9,7 @@ from threading import Thread
 
 from hypothesis import settings, stateful
 from hypothesis import strategies as st
+from PIL import Image
 from werkzeug.serving import make_server
 
 USERNAME = "student"
@@ -17,15 +18,19 @@ TEST_DATABASE_DIRECTORY = tempfile.TemporaryDirectory()
 TEST_DATABASE_FILE = Path(TEST_DATABASE_DIRECTORY.name) / "webservice_test.db"
 os.environ["WEBSERVICE_DATABASE_FILE"] = str(TEST_DATABASE_FILE)
 data = importlib.import_module("src.data_access_layer")
+image_processor = importlib.import_module("src.image_processor")
 HTTPClient = importlib.import_module("src.http_client").HTTPClient
 app = importlib.import_module("src.http_server").app
 TEXT = st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=8)
-ARGUMENT = TEXT.map(lambda name: f"/tmp/{name}.jpeg")
-STATUS = st.sampled_from(["NEW", "DONE", "ERROR"])
+IMAGE_PATHS = [str(Path(TEST_DATABASE_DIRECTORY.name) / name) for name in ("first.jpeg", "second.jpeg")]
+for image_path, color in zip(IMAGE_PATHS, ("red", "blue")):
+    Image.new("RGB", (16, 16), color).save(image_path, format="JPEG")
+ARGUMENT = st.sampled_from(IMAGE_PATHS)
+STATUS = st.sampled_from(["pending", "executing", "completed", "exception"])
 TIMESTAMP = st.integers(min_value=1, max_value=2000000000)
 DEFAULT_DESCRIPTION = "JPEG-Image"
-NEW_STATUS = "NEW"
-DONE_STATUS = "DONE"
+NEW_STATUS = "pending"
+DONE_STATUS = "completed"
 RECENT_PERIOD_SECONDS = 6 * 60
 
 
@@ -40,7 +45,6 @@ BASE_URL = "http://127.0.0.1:" + str(TEST_PORT)
 logging.getLogger("werkzeug").disabled = True
 app.config["API_USERNAME"] = USERNAME
 app.config["API_PASSWORD"] = PASSWORD
-app.config["TEST_MODE"] = True
 SERVER = make_server("127.0.0.1", TEST_PORT, app)
 SERVER_THREAD = Thread(target=SERVER.serve_forever, daemon=True)
 SERVER_THREAD.start()
@@ -149,6 +153,10 @@ class HTTPStateMachine(stateful.RuleBasedStateMachine):
         self.assert_query(created, uid, arg,
                           profile, description, NEW_STATUS)
         self.assert_timestamp(created["timestamp"], before, after)
+
+        assert self.client.get_retrieve_query(uid)["status"] == NEW_STATUS
+        assert self.client.get_dump_feedback(uid) == []
+        image_processor.process_query(created)
 
         queries = self.client.get_dump_query(profile)
         inserted = self.find_by_uid(queries, uid)
