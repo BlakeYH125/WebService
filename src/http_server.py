@@ -3,6 +3,7 @@ import logging
 import math
 import multiprocessing
 import sys
+import time
 from xml.etree import ElementTree
 
 from flask import Flask, Response, request
@@ -15,6 +16,8 @@ PORT = 8888
 XML_TYPE = "application/xml"
 DEFAULT_DESCRIPTION = "JPEG-Image"
 NEW_STATUS = "pending"
+LONG_POLL_SECONDS = 25
+POLL_SECONDS = 0.1
 
 app = Flask(__name__)
 app.config["API_USERNAME"] = ""
@@ -162,7 +165,16 @@ def get_dump_query(profile):
 @app.get("/rest/api/v3/retrieve-query")
 def get_retrieve_query():
     uid = int(required_argument("uid"))
-    return xml_record("query", data.get_query(uid))
+    status = request.args.get("status")
+    deadline = time.monotonic() + LONG_POLL_SECONDS
+    query = data.get_query(uid)
+    while status == query["status"] and query["status"] not in {"completed", "exception"}:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(POLL_SECONDS, remaining))
+        query = data.get_query(uid)
+    return xml_record("query", query)
 
 
 @app.patch("/rest/api/v3/edit-query/<uid>")

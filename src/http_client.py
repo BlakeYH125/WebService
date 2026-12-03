@@ -1,3 +1,4 @@
+import asyncio
 from xml.etree import ElementTree
 
 import requests
@@ -82,9 +83,21 @@ class HTTPClient:
         path = f"/rest/api/v3/dump-query/{profile}"
         return self.request("GET", path)
 
-    def get_retrieve_query(self, uid):
+    def get_retrieve_query(self, uid, status=None):
         params = {"uid": uid}
+        if status is not None:
+            params["status"] = status
         return self.request("GET", "/rest/api/v3/retrieve-query", params)
+
+    async def execute_query(self, uid, arg, profile, description=None):
+        query = await asyncio.to_thread(self.put_insert_query, uid, arg, profile, description)
+        while query["status"] not in {"completed", "exception"}:
+            query = await asyncio.to_thread(self.get_retrieve_query, uid, query["status"])
+        feedbacks = await asyncio.to_thread(self.get_dump_feedback, uid)
+        feedback = feedbacks[-1]
+        if query["status"] == "exception":
+            raise ValueError(feedback["exception"])
+        return feedback
 
     def patch_edit_query(self, uid, **fields):
         path = f"/rest/api/v3/edit-query/{uid}"

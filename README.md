@@ -107,6 +107,25 @@ http://127.0.0.1:8888
 
 Результат обработки получает собственный UID и ссылается на запрос через поле `query`. При успешном преобразовании поле `response` содержит абсолютный путь к созданному PNG-файлу.
 
+## Асинхронный клиент
+
+Метод `await client.execute_query(uid, arg, profile, description=None)` создаёт задачу, ожидает её завершения через Long Polling и возвращает запись Feedback. Профиль должен быть создан заранее. Путь к PNG находится в поле `response`. При ошибке обработки метод вызывает `ValueError` с сообщением из поля `exception`.
+
+Для Long Polling метод `GET /rest/api/v3/retrieve-query?uid=<uid>&status=<status>` удерживает запрос до изменения переданного статуса, завершения задачи или истечения 25 секунд. После тайм-аута клиент повторяет запрос. Без параметра `status` метод возвращает задачу сразу. HTTP-запросы выполняются через `asyncio.to_thread`, поэтому ожидание не блокирует цикл событий.
+
+```python
+import asyncio
+
+from src.http_client import HTTPClient
+
+async def main():
+    client = HTTPClient("student", "student")
+    feedback = await client.execute_query(1, "/absolute/path/image.jpeg", 1)
+    print(feedback["response"])
+
+asyncio.run(main())
+```
+
 ## Запуск сервера
 
 Из корня проекта выполните:
