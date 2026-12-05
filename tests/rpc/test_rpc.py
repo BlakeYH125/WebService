@@ -15,6 +15,12 @@ from src import data_access_layer as data
 from src import rpc_server
 from src.rpc_client import RPCClient
 
+SERVER_START_SECONDS = 0.1
+MISSING_UID_MIN = 1000
+MISSING_UID_MAX = 2000
+SAMPLE_TIMESTAMP = 1750000000
+MAX_TIMESTAMP = 2000000000
+
 TEXT = st.text(
     alphabet="abcdefghijklmnopqrstuvwxyz",
     min_size=1,
@@ -34,7 +40,7 @@ rpc_server.PORT = TEST_PORT
 rpc_server.print = lambda *args, **kwargs: None
 SERVER_THREAD = Thread(target=rpc_server.serve_forever, daemon=True)
 SERVER_THREAD.start()
-time.sleep(0.1)
+time.sleep(SERVER_START_SECONDS)
 
 
 class RPCStateMachine(RuleBasedStateMachine):
@@ -57,7 +63,7 @@ class RPCStateMachine(RuleBasedStateMachine):
         assert self.client.get_profiles() == self.profiles
         assert self.client.get_profile(profile["uid"]) == profile
         profile = self.client.update_profile(
-            profile["uid"], 1750000000
+            profile["uid"], SAMPLE_TIMESTAMP
         )
         self.profiles[0] = profile.copy()
 
@@ -93,10 +99,10 @@ class RPCStateMachine(RuleBasedStateMachine):
 
     def expected_recent_exceptions(self):
         with patch.multiple(
-                data,
-                profiles=self.profiles,
-                queries=self.queries,
-                feedbacks=self.feedbacks,
+            data,
+            profiles=self.profiles,
+            queries=self.queries,
+            feedbacks=self.feedbacks,
         ):
             return data.get_recent_exceptions()
 
@@ -105,7 +111,7 @@ class RPCStateMachine(RuleBasedStateMachine):
         profile = self.client.create_profile()
         self.profiles.append({**profile})
 
-    @rule(timestamp=st.integers(min_value=1, max_value=2000000000))
+    @rule(timestamp=st.integers(min_value=1, max_value=MAX_TIMESTAMP))
     def update_profile(self, timestamp):
         profile = self.client.update_profile(
             self.profiles[0]["uid"], timestamp
@@ -120,10 +126,14 @@ class RPCStateMachine(RuleBasedStateMachine):
             description,
             status,
         )
-        self.queries.append({**query,
-                             'arg': arg,
-                             "description": description,
-                             "status": status})
+        self.queries.append(
+            {
+                **query,
+                "arg": arg,
+                "description": description,
+                "status": status,
+            }
+        )
 
     @rule(arg=TEXT, description=TEXT, status=STATUS)
     def update_query(self, arg, description, status):
@@ -143,10 +153,14 @@ class RPCStateMachine(RuleBasedStateMachine):
             exception,
             self.queries[0]["uid"],
         )
-        self.feedbacks.append({**feedback,
-                               'response': response,
-                               'status': status,
-                               'exception': exception})
+        self.feedbacks.append(
+            {
+                **feedback,
+                "response": response,
+                "status": status,
+                "exception": exception,
+            }
+        )
 
     @rule(response=TEXT, status=STATUS, exception=TEXT)
     def update_feedback(self, response, status, exception):
@@ -158,17 +172,18 @@ class RPCStateMachine(RuleBasedStateMachine):
         )
         self.feedbacks[0] = feedback.copy()
 
-    @rule(uid=st.integers(min_value=1000, max_value=2000))
+    @rule(
+        uid=st.integers(
+            min_value=MISSING_UID_MIN, max_value=MISSING_UID_MAX
+        )
+    )
     def get_missing_profile(self, uid):
         try:
             self.client.get_profile(uid)
         except ValueError as error:
             assert str(error) == "Профиль не найден"
         else:
-            message = (
-                "Ожидалась ошибка для "
-                "отсутствующего профиля"
-            )
+            message = "Ожидалась ошибка для " "отсутствующего профиля"
             raise AssertionError(message)
 
     @staticmethod

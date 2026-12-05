@@ -158,13 +158,3 @@ python -m coverage run -m unittest discover -s tests/http
 python -m coverage combine
 python -m coverage report -m
 ```
-
-## Примеры асинхронного выполнения
-
-После запуска сервера выполните из корня проекта:
-
-```bash
-python3 -m examples.run_async_examples
-```
-
-Пример использует существующие файлы `examples/example_1.jpeg` и `examples/example_2.jpeg`, отправляет задачи через HTTP API, ожидает завершения и проверяет формат, размеры и пиксели полученных PNG. Печатает исходный и конечный статусы, а также результаты проверки. PNG-файлы сохраняются рядом с исходными изображениями в `examples`. Сервер и пример должны работать на одной машине.

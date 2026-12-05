@@ -18,6 +18,8 @@ DEFAULT_DESCRIPTION = "JPEG-Image"
 NEW_STATUS = "pending"
 LONG_POLL_SECONDS = 25
 POLL_SECONDS = 0.1
+SUCCESS_STATUS = 200
+UNAUTHORIZED_STATUS = 401
 
 app = Flask(__name__)
 app.config["API_USERNAME"] = ""
@@ -48,7 +50,7 @@ def xml_records(root_tag, item_tag, records):
     return Response(body, mimetype=XML_TYPE)
 
 
-def xml_error(message, status=200):
+def xml_error(message, status=SUCCESS_STATUS):
     root = ElementTree.Element("error")
     field = ElementTree.SubElement(root, "message")
     field.text = message
@@ -86,7 +88,7 @@ def is_authorized():
 def authorize_request():
     if is_authorized():
         return None
-    response = xml_error("Требуется авторизация", 401)
+    response = xml_error("Требуется авторизация", UNAUTHORIZED_STATUS)
     response.headers["WWW-Authenticate"] = 'Basic realm="WebService"'
     return response
 
@@ -168,7 +170,10 @@ def get_retrieve_query():
     status = request.args.get("status")
     deadline = time.monotonic() + LONG_POLL_SECONDS
     query = data.get_query(uid)
-    while status == query["status"] and query["status"] not in {"completed", "exception"}:
+    while status == query["status"] and query["status"] not in {
+        "completed",
+        "exception",
+    }:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
@@ -214,7 +219,9 @@ def get_dump_report():
 def positive_interval(value):
     interval = float(value)
     if not math.isfinite(interval) or interval <= 0:
-        raise argparse.ArgumentTypeError("N должно быть положительным числом")
+        raise argparse.ArgumentTypeError(
+            "N должно быть положительным числом"
+        )
     return interval
 
 
@@ -229,7 +236,9 @@ def main():
     app.config["API_PASSWORD"] = arguments.password
     context = multiprocessing.get_context("spawn")
     stop = context.Event()
-    worker = context.Process(target=image_processor.process_queries, args=(arguments.n, stop))
+    worker = context.Process(
+        target=image_processor.process_queries, args=(arguments.n, stop)
+    )
     worker.start()
     try:
         app.run(host=HOST, port=PORT, use_reloader=False)

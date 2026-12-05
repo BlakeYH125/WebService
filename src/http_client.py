@@ -90,9 +90,13 @@ class HTTPClient:
         return self.request("GET", "/rest/api/v3/retrieve-query", params)
 
     async def execute_query(self, uid, arg, profile, description=None):
-        query = await asyncio.to_thread(self.put_insert_query, uid, arg, profile, description)
+        query = await asyncio.to_thread(
+            self.put_insert_query, uid, arg, profile, description
+        )
         while query["status"] not in {"completed", "exception"}:
-            query = await asyncio.to_thread(self.get_retrieve_query, uid, query["status"])
+            query = await asyncio.to_thread(
+                self.get_retrieve_query, uid, query["status"]
+            )
         feedbacks = await asyncio.to_thread(self.get_dump_feedback, uid)
         feedback = feedbacks[-1]
         if query["status"] == "exception":
@@ -110,7 +114,9 @@ class HTTPClient:
 
     def get_retrieve_feedback(self, uid):
         params = {"uid": uid}
-        return self.request("GET", "/rest/api/v3/retrieve-feedback", params)
+        return self.request(
+            "GET", "/rest/api/v3/retrieve-feedback", params
+        )
 
     def get_dump_report(self):
         return self.request("GET", "/rest/api/v3/dump-report")

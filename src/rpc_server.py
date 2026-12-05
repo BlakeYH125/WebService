@@ -6,6 +6,12 @@ from src import data_access_layer as data
 HOST = "127.0.0.1"
 PORT = 5000
 PROTOCOL_VERSION = 1
+REQUEST_SIZE_BYTES = 3
+OPERATION_CODE_BYTES = 2
+REQUEST_HEADER_BYTES = REQUEST_SIZE_BYTES + OPERATION_CODE_BYTES
+VERSION_BYTES = 1
+RESPONSE_SIZE_BYTES = 5
+REUSE_ADDRESS = 1
 
 FUNCTIONS = {
     1: data.create_profile,
@@ -35,10 +41,12 @@ def receive_exact(connection, size):
 
 
 def handle_request(connection):
-    header = receive_exact(connection, 5)
-    body_size = int.from_bytes(header[:3], "big")
-    operation_code = int.from_bytes(header[3:5], "big")
-    request = json.loads(receive_exact(connection, body_size).decode("utf-8"))
+    header = receive_exact(connection, REQUEST_HEADER_BYTES)
+    body_size = int.from_bytes(header[:REQUEST_SIZE_BYTES], "big")
+    operation_code = int.from_bytes(header[REQUEST_SIZE_BYTES:], "big")
+    request = json.loads(
+        receive_exact(connection, body_size).decode("utf-8")
+    )
     print(f"RPC request: operation={operation_code}, body={request}")
 
     try:
@@ -51,15 +59,19 @@ def handle_request(connection):
         response = {"error": str(error) or "Некорректные аргументы"}
 
     body = json.dumps(response, ensure_ascii=False).encode("utf-8")
-    response_header = (PROTOCOL_VERSION.to_bytes(1, "big")
-                       + operation_code.to_bytes(2, "big")
-                       + len(body).to_bytes(5, "big"))
+    response_header = (
+        PROTOCOL_VERSION.to_bytes(VERSION_BYTES, "big")
+        + operation_code.to_bytes(OPERATION_CODE_BYTES, "big")
+        + len(body).to_bytes(RESPONSE_SIZE_BYTES, "big")
+    )
     connection.sendall(response_header + body)
 
 
 def serve_forever():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
-        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.setsockopt(
+            socket.SOL_SOCKET, socket.SO_REUSEADDR, REUSE_ADDRESS
+        )
         server.bind((HOST, PORT))
         server.listen()
         print(f"RPC server started on {HOST}: {PORT}")
@@ -70,8 +82,12 @@ def serve_forever():
             with connection:
                 try:
                     handle_request(connection)
-                except (ConnectionError, json.JSONDecodeError,
-                        UnicodeDecodeError, OverflowError) as error:
+                except (
+                    ConnectionError,
+                    json.JSONDecodeError,
+                    UnicodeDecodeError,
+                    OverflowError,
+                ) as error:
                     print(f"RPC request error: {error}")
 
 

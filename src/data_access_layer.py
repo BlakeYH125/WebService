@@ -8,11 +8,13 @@ from sqlalchemy import orm
 MIN_UID = 1
 RECENT_PERIOD_SECONDS = 6 * 60
 DEFAULT_DATABASE_FILE = (
-        Path(__file__).resolve().parent.parent / "webservice.db")
+    Path(__file__).resolve().parent.parent / "webservice.db"
+)
 DATABASE_ENVIRONMENT_VARIABLE = "WEBSERVICE_DATABASE_FILE"
 DATABASE_NAME = os.getenv(DATABASE_ENVIRONMENT_VARIABLE)
-DATABASE_FILE = Path(DATABASE_NAME) \
-    if DATABASE_NAME else DEFAULT_DATABASE_FILE
+DATABASE_FILE = (
+    Path(DATABASE_NAME) if DATABASE_NAME else DEFAULT_DATABASE_FILE
+)
 DATABASE_URL = "sqlite:///" + str(DATABASE_FILE)
 CONNECTION_OPTIONS = {"check_same_thread": False}
 ENGINE = sa.create_engine(DATABASE_URL, connect_args=CONNECTION_OPTIONS)
@@ -30,39 +32,45 @@ class ProfileRecord(Base):
     __tablename__ = "profiles"
 
     uid: orm.Mapped[int] = orm.mapped_column(sa.Integer, primary_key=True)
-    timestamp: orm.Mapped[int] = orm.mapped_column(sa.Integer,
-                                                   nullable=False)
+    timestamp: orm.Mapped[int] = orm.mapped_column(
+        sa.Integer, nullable=False
+    )
 
 
 class QueryRecord(Base):
     __tablename__ = "queries"
 
     uid: orm.Mapped[int] = orm.mapped_column(sa.Integer, primary_key=True)
-    timestamp: orm.Mapped[int] = orm.mapped_column(sa.Integer,
-                                                   nullable=False)
+    timestamp: orm.Mapped[int] = orm.mapped_column(
+        sa.Integer, nullable=False
+    )
     arg: orm.Mapped[str] = orm.mapped_column(sa.String, nullable=False)
-    profile: orm.Mapped[int] = (
-        orm.mapped_column(sa.ForeignKey("profiles.uid")))
-    description: orm.Mapped[str] = orm.mapped_column(sa.String,
-                                                     nullable=False)
-    status: orm.Mapped[str] = orm.mapped_column(sa.String,
-                                                nullable=False)
+    profile: orm.Mapped[int] = orm.mapped_column(
+        sa.ForeignKey("profiles.uid")
+    )
+    description: orm.Mapped[str] = orm.mapped_column(
+        sa.String, nullable=False
+    )
+    status: orm.Mapped[str] = orm.mapped_column(sa.String, nullable=False)
 
 
 class FeedbackRecord(Base):
     __tablename__ = "feedbacks"
 
     uid: orm.Mapped[int] = orm.mapped_column(sa.Integer, primary_key=True)
-    timestamp: orm.Mapped[int] = orm.mapped_column(sa.Integer,
-                                                   nullable=False)
-    response: orm.Mapped[str] = orm.mapped_column(sa.String,
-                                                  nullable=False)
-    status: orm.Mapped[str] = orm.mapped_column(sa.String,
-                                                nullable=False)
-    exception: orm.Mapped[str] = orm.mapped_column(sa.String,
-                                                   nullable=False)
-    query: orm.Mapped[int] = (
-        orm.mapped_column(sa.ForeignKey("queries.uid")))
+    timestamp: orm.Mapped[int] = orm.mapped_column(
+        sa.Integer, nullable=False
+    )
+    response: orm.Mapped[str] = orm.mapped_column(
+        sa.String, nullable=False
+    )
+    status: orm.Mapped[str] = orm.mapped_column(sa.String, nullable=False)
+    exception: orm.Mapped[str] = orm.mapped_column(
+        sa.String, nullable=False
+    )
+    query: orm.Mapped[int] = orm.mapped_column(
+        sa.ForeignKey("queries.uid")
+    )
 
 
 Base.metadata.create_all(ENGINE)
@@ -128,20 +136,18 @@ def get_profiles():
 def get_profile(uid):
     assert uid is not None
     with SessionFactory() as session:
-        profile = require_record(session,
-                                 ProfileRecord,
-                                 uid,
-                                 PROFILE_NOT_FOUND)
+        profile = require_record(
+            session, ProfileRecord, uid, PROFILE_NOT_FOUND
+        )
         return profile_to_dict(profile)
 
 
 def update_profile(uid, timestamp=None):
     assert uid is not None
     with SessionFactory.begin() as session:
-        profile = require_record(session,
-                                 ProfileRecord,
-                                 uid,
-                                 PROFILE_NOT_FOUND)
+        profile = require_record(
+            session, ProfileRecord, uid, PROFILE_NOT_FOUND
+        )
         if timestamp is not None:
             profile.timestamp = timestamp
         session.flush()
@@ -180,15 +186,18 @@ def get_query(uid):
         return query_to_dict(query)
 
 
-def update_query(uid, arg=None, profile=None, description=None, status=None):
+def update_query(
+    uid, arg=None, profile=None, description=None, status=None
+):
     assert uid is not None
     with SessionFactory.begin() as session:
         query = require_record(session, QueryRecord, uid, QUERY_NOT_FOUND)
         if arg is not None:
             query.arg = arg
         if profile is not None:
-            require_record(session, ProfileRecord, profile,
-                           PROFILE_NOT_FOUND)
+            require_record(
+                session, ProfileRecord, profile, PROFILE_NOT_FOUND
+            )
             query.profile = profile
         if description is not None:
             query.description = description
@@ -284,15 +293,25 @@ def reset_database():
 
 def get_pending_queries():
     with SessionFactory() as session:
-        statement = sa.select(QueryRecord).where(QueryRecord.status.in_(["pending", "executing"]))
+        statement = sa.select(QueryRecord).where(
+            QueryRecord.status.in_(["pending", "executing"])
+        )
         statement = statement.order_by(QueryRecord.uid)
-        return [query_to_dict(query) for query in session.scalars(statement)]
+        return [
+            query_to_dict(query) for query in session.scalars(statement)
+        ]
 
 
 def finish_query(uid, response, status, exception):
     with SessionFactory.begin() as session:
         query = require_record(session, QueryRecord, uid, QUERY_NOT_FOUND)
-        feedback = FeedbackRecord(timestamp=int(time.time()), response=response, status=status, exception=exception, query=uid)
+        feedback = FeedbackRecord(
+            timestamp=int(time.time()),
+            response=response,
+            status=status,
+            exception=exception,
+            query=uid,
+        )
         session.add(feedback)
         query.status = status
         session.flush()
