@@ -441,7 +441,9 @@ class TestAsyncHTTPAPI(unittest.IsolatedAsyncioTestCase):
             requested.set()
             return query
 
-        with patch.object(data, "get_query", side_effect=retrieve):
+        with patch(
+            "src.data_access_layer.get_query", side_effect=retrieve
+        ):
             waiting = asyncio.create_task(
                 asyncio.to_thread(
                     self.client.get_retrieve_query, 1, NEW_STATUS
@@ -475,10 +477,11 @@ class TestAsyncHTTPAPI(unittest.IsolatedAsyncioTestCase):
             responses.append((status, result["status"]))
             return result
 
-        with patch.object(
-            http_server, "LONG_POLL_SECONDS", LONG_POLL_TIMEOUT_SECONDS
-        ), patch.object(
-            self.client, "get_retrieve_query", side_effect=retrieve
+        with patch(
+            "src.http_server.LONG_POLL_SECONDS", LONG_POLL_TIMEOUT_SECONDS
+        ), patch(
+            "src.http_client.HTTPClient.get_retrieve_query",
+            side_effect=retrieve,
         ):
             task = asyncio.create_task(
                 self.client.execute_query(1, IMAGE_PATHS[0], 1)
@@ -633,10 +636,11 @@ class TestHTTPValidation(unittest.TestCase):
     def test_server_lifecycle(self):
         with patch.object(
             sys, "argv", ["http_server", USERNAME, PASSWORD, "0.1"]
-        ), patch.object(
-            http_server.multiprocessing, "get_context"
-        ) as context, patch.object(
-            app, "run", side_effect=RuntimeError("server stopped")
+        ), patch(
+            "src.http_server.multiprocessing.get_context"
+        ) as context, patch(
+            "flask.Flask.run",
+            side_effect=RuntimeError("server stopped"),
         ):
             with self.assertRaisesRegex(RuntimeError, "server stopped"):
                 http_server.main()
@@ -650,8 +654,8 @@ class TestHTTPValidation(unittest.TestCase):
     def test_server_entry_point(self):
         with patch.object(
             sys, "argv", ["http_server", USERNAME, PASSWORD, "0.1"]
-        ), patch.object(
-            http_server.multiprocessing, "get_context"
+        ), patch(
+            "src.http_server.multiprocessing.get_context"
         ) as context, patch(
             "flask.Flask.run"
         ) as run:
@@ -675,24 +679,26 @@ class TestImageProcessor(unittest.TestCase):
             stop.set()
             return [{"uid": 1}]
 
-        with patch.object(
-            data, "get_pending_queries", side_effect=pending
-        ), patch.object(image_processor, "process_query") as process:
+        with patch(
+            "src.data_access_layer.get_pending_queries",
+            side_effect=pending,
+        ), patch("src.image_processor.process_query") as process:
             image_processor.process_queries(POLL_SECONDS, stop)
             process.assert_not_called()
 
     def test_keyboard_interrupt(self):
         stop = Event()
-        with patch.object(
-            data, "get_pending_queries", side_effect=KeyboardInterrupt
+        with patch(
+            "src.data_access_layer.get_pending_queries",
+            side_effect=KeyboardInterrupt,
         ):
             image_processor.process_queries(POLL_SECONDS, stop)
         self.assertTrue(stop.is_set())
 
     def test_converter_error_without_stderr(self):
         result = subprocess.CompletedProcess([], 1, stdout=b"", stderr=b"")
-        with patch.object(
-            image_processor.subprocess, "run", return_value=result
+        with patch(
+            "src.image_processor.subprocess.run", return_value=result
         ):
             with self.assertRaisesRegex(
                 ValueError, "Не удалось преобразовать JPEG"
