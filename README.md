@@ -155,6 +155,7 @@ python -m unittest discover -s tests/http -v
 ```bash
 python -m coverage erase
 python -m coverage run -m unittest discover -s tests/http
+python -m coverage combine
 python -m coverage report -m
 ```
 

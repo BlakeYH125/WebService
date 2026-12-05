@@ -11,6 +11,7 @@ venv/
 .DS_Store
 
 .coverage
+.coverage.*
 htmlcov/
 .hypothesis/
 webservice.db

@@ -1,13 +1,14 @@
 [run]
 branch = True
 source = src
-concurrency = thread
+concurrency = thread,multiprocessing
+parallel = True
+patch = subprocess
 omit =
-    src/data_access_layer.py
     src/demo_rpc.py
-    src/jpeg_to_png.py
     src/rpc_client.py
     src/rpc_server.py
 
 [report]
 show_missing = True
+fail_under = 100
