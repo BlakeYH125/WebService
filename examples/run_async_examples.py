@@ -1,4 +1,3 @@
-import tempfile
 import time
 from pathlib import Path
 
@@ -8,7 +7,7 @@ from src.http_client import HTTPClient
 
 WAIT_SECONDS = 30
 POLL_SECONDS = 0.1
-EXAMPLES = {"red": (24, 16), "blue": (16, 32)}
+EXAMPLES = ("example_1.jpeg", "example_2.jpeg")
 
 
 def wait_for_result(client, uid):
@@ -28,19 +27,17 @@ def main():
     client = HTTPClient("student", "student")
     uid = time.time_ns()
     client.put_insert_profile(uid)
-    with tempfile.TemporaryDirectory() as directory:
-        for offset, (color, size) in enumerate(EXAMPLES.items()):
-            source = Path(directory) / f"{color}.jpeg"
-            Image.new("RGB", size, color).save(source, format="JPEG")
-            query = client.put_insert_query(uid + offset, str(source), uid)
-            assert query["status"] == "pending"
-            print(f"{source.name}: {query['status']}", flush=True)
-            feedback = wait_for_result(client, query["uid"])
-            with Image.open(source) as original, Image.open(feedback["response"]) as result:
-                assert result.format == "PNG"
-                assert result.size == size
-                assert result.convert("RGB").tobytes() == original.convert("RGB").tobytes()
-            print(f"{source.name}: completed, формат, размеры и пиксели проверены")
+    for offset, name in enumerate(EXAMPLES):
+        source = Path(__file__).resolve().with_name(name)
+        query = client.put_insert_query(uid + offset, str(source), uid)
+        assert query["status"] == "pending"
+        print(f"{source.name}: {query['status']}", flush=True)
+        feedback = wait_for_result(client, query["uid"])
+        with Image.open(source) as original, Image.open(feedback["response"]) as result:
+            assert result.format == "PNG"
+            assert result.size == original.size
+            assert result.convert("RGB").tobytes() == original.convert("RGB").tobytes()
+        print(f"{source.name}: completed, формат, размеры и пиксели проверены")
 
 
 if __name__ == "__main__":
